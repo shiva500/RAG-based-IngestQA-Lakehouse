@@ -1,0 +1,22 @@
+# syntax = docker/dockerfile:1.4
+
+FROM python:3.10-slim
+WORKDIR /opt/app
+
+# Install only what's needed to build any C-extensions
+RUN --mount=type=cache,target=/var/cache/apt \
+    --mount=type=cache,target=/var/lib/apt/lists \
+    apt-get update \
+ && apt-get install -y --no-install-recommends build-essential \
+ && rm -rf /var/lib/apt/lists/*
+
+# Copy & install your Python requirements, caching pip downloads
+COPY requirements.txt /opt/app/requirements.txt
+RUN --mount=type=cache,target=/root/.cache/pip \
+    pip install --no-cache-dir -r requirements.txt
+
+# Copy in your ETL scripts
+COPY src/etl /opt/app/src/etl
+
+# Default to an interactive shell so you can exec in and run scripts manually
+CMD [ "bash" ]

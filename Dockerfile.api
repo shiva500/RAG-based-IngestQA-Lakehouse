@@ -1,0 +1,32 @@
+# syntax = docker/dockerfile:1.4
+
+FROM python:3.10-slim
+
+# Set working directory
+WORKDIR /opt/app
+
+# Install build tools with apt cache to speed subsequent builds
+RUN --mount=type=cache,target=/var/cache/apt \
+    --mount=type=cache,target=/var/lib/apt/lists \
+    apt-get update \
+ && apt-get install -y --no-install-recommends build-essential \
+ && rm -rf /var/lib/apt/lists/*
+
+# Copy and install Python dependencies with pip cache
+COPY requirements.txt .
+RUN --mount=type=cache,target=/root/.cache/pip \
+    pip install --no-cache-dir -r requirements.txt
+
+# Copy application source
+COPY src ./src
+
+# Environment variables (ensure they match the code expectations)
+ENV PYTHONUNBUFFERED=1 \
+    CHROMA_PERSIST_DIR=/opt/app/chroma_store \
+    TGI_HOST=tgi-server \
+    TGI_PORT=8080
+
+EXPOSE 8000
+
+# Launch the FastAPI application via Uvicorn
+CMD ["uvicorn", "src.api.main:app", "--host", "0.0.0.0", "--port", "8000"]

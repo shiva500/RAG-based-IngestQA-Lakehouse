@@ -1,0 +1,15 @@
+pandas
+pyarrow
+python-dotenv
+requests
+beautifulsoup4
+feedparser
+duckdb
+sentence-transformers
+chromadb
+fastapi
+uvicorn
+minio
+
+
+

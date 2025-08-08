@@ -1,0 +1,164 @@
+version: '3.8'
+
+services:
+  # --------------------------------------------------------------------------
+  # 1) MinIO: S3-compatible object store
+  # --------------------------------------------------------------------------
+  minio:
+    image: docker.io/bitnami/minio:2022
+    container_name: ingestqa-minio
+    env_file:
+      - .env
+    environment:
+      - MINIO_ROOT_USER=${MINIO_ROOT_USER}
+      - MINIO_ROOT_PASSWORD=${MINIO_ROOT_PASSWORD}
+      - MINIO_DEFAULT_BUCKETS=${MINIO_BUCKET}
+    ports:
+      - '9000:9000'
+      - '9001:9001'
+    volumes:
+      - ingestqa-minio-data:/data
+    networks:
+      - ingestqa-net
+
+  # --------------------------------------------------------------------------
+
+
+  # --------------------------------------------------------------------------
+  # 4) Airflow Components
+  # --------------------------------------------------------------------------
+  airflow-postgres:
+    image: postgres:13
+    container_name: ingestqa-airflow-postgres
+    env_file:
+      - .env
+    environment:
+      - POSTGRES_USER=${AIRFLOW_DB_USER}
+      - POSTGRES_PASSWORD=${AIRFLOW_DB_PASSWORD}
+      - POSTGRES_DB=${AIRFLOW_DB_NAME}
+    volumes:
+      - ingestqa-airflow-db:/var/lib/postgresql/data
+    networks:
+      - ingestqa-net
+
+  airflow-redis:
+    image: redis:6
+    container_name: ingestqa-airflow-redis
+    networks:
+      - ingestqa-net
+
+  airflow-webserver:
+    image: apache/airflow:2.5.1
+    container_name: ingestqa-airflow-webserver
+    depends_on:
+      - airflow-postgres
+      - airflow-redis
+    env_file:
+      - .env
+    environment:
+      - AIRFLOW__CORE__EXECUTOR=${AIRFLOW__CORE__EXECUTOR}
+      - AIRFLOW__CORE__SQL_ALCHEMY_CONN=${AIRFLOW__CORE__SQL_ALCHEMY_CONN}
+      - AIRFLOW__CELERY__BROKER_URL=${AIRFLOW__CELERY__BROKER_URL}
+      - AIRFLOW__CELERY__RESULT_BACKEND=${AIRFLOW__CELERY__RESULT_BACKEND}
+      - AIRFLOW__CORE__LOAD_EXAMPLES=${AIRFLOW__CORE__LOAD_EXAMPLES}
+    ports:
+      - '8080:8080'
+    volumes:
+      - ./dags:/opt/airflow/dags
+      - ./src:/opt/airflow/src
+      - ingestqa-airflow-logs:/opt/airflow/logs
+    command: webserver
+    networks:
+      - ingestqa-net
+
+  airflow-scheduler:
+    image: apache/airflow:2.5.1
+    container_name: ingestqa-airflow-scheduler
+    depends_on:
+      - airflow-webserver
+    env_file:
+      - .env
+    environment:
+      - AIRFLOW__CORE__EXECUTOR=${AIRFLOW__CORE__EXECUTOR}
+      - AIRFLOW__CORE__SQL_ALCHEMY_CONN=${AIRFLOW__CORE__SQL_ALCHEMY_CONN}
+      - AIRFLOW__CELERY__BROKER_URL=${AIRFLOW__CELERY__BROKER_URL}
+      - AIRFLOW__CELERY__RESULT_BACKEND=${AIRFLOW__CELERY__RESULT_BACKEND}
+    volumes:
+      - ./dags:/opt/airflow/dags
+      - ./src:/opt/airflow/src
+      - ingestqa-airflow-logs:/opt/airflow/logs
+    command: scheduler
+    networks:
+      - ingestqa-net
+
+  # --------------------------------------------------------------------------
+  # 5) LLM Server (llama.cpp)
+  # --------------------------------------------------------------------------
+  llm-server:
+    image: ghcr.io/ggerganov/llama.cpp:server
+    container_name: ingestqa-llm-server
+    ports:
+      - "8001:8000"        # host 8001 → container 8000
+    volumes:
+      - ./models:/models   # your .gguf lives here
+    command:
+      [
+        "-m", "/models/llama-2-7b.Q4_K_M.gguf",
+        "--host", "0.0.0.0",
+        "--port", "8000",
+        "--threads", "2"
+      ]
+    networks:
+      - ingestqa-net
+
+  # --------------------------------------------------------------------------
+  # 6) QA Service (FastAPI + Chroma + Local LLaMA)
+  # --------------------------------------------------------------------------
+  qa-service:
+    build:
+      context: .
+      dockerfile: Dockerfile.api
+    container_name: ingestqa-qa-service
+    depends_on:
+      - minio
+      - llm-server
+    env_file:
+      - .env
+    environment:
+      - CHROMA_DIR=${CHROMA_PERSIST_DIR}
+      - TGI_HOST=llm-server   # llama.cpp host
+      - TGI_PORT=8000         # llama.cpp port
+    ports:
+      - '8000:8000'
+    volumes:
+      - ./src:/opt/app/src
+      - ./chroma_store:/opt/app/chroma_store
+    networks:
+      - ingestqa-net
+
+  # --------------------------------------------------------------------------
+  # 7) ETL Service (interactive / manual runs)
+  # --------------------------------------------------------------------------
+  etl-service:
+    build:
+      context: .
+      dockerfile: Dockerfile.etl
+    container_name: ingestqa-etl-service
+    depends_on:
+      - minio
+    env_file:
+      - .env
+    volumes:
+      - ./data:/opt/app/data
+      - ./src:/opt/app/src
+    networks:
+      - ingestqa-net
+
+volumes:
+  ingestqa-minio-data:
+  ingestqa-airflow-db:
+  ingestqa-airflow-logs:
+
+networks:
+  ingestqa-net:
+    driver: bridge
