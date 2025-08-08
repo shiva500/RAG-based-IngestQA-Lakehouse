@@ -12,6 +12,7 @@ models/
 
 # env / build cruft
 .venv/
+venv/
 env/
 __pycache__/
 *.pyc
