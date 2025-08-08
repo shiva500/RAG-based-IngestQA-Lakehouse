@@ -1,32 +1,19 @@
-# Python
-__pycache__/
-*.pyc
-*.pyo
-*.pyd
-.venv/
-venv/
-.env
-.mypy_cache/
-.pytest_cache/
-.coverage
-.tox/
-.ipynb_checkpoints/
-
-# Build & dist
-build/
-dist/
-*.egg-info/
-
-# IDE
-.vscode/
-.idea/
-
-# Project data
+# data / indexes
 chroma_store/
+silver/
 data/
-minio-data/
 *.parquet
+
+# models & caches
+*.gguf
+.cache/
+.huggingface/
 models/
 
-# Docker
-*.log
+# env / build cruft
+.venv/
+env/
+__pycache__/
+*.pyc
+.env
+*.gguf
