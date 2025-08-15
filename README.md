@@ -1,4 +1,4 @@
-Here you go — copy/paste this into `README.md` at the root of your repo:
+
 
 ---
 
